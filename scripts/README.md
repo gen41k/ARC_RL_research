@@ -14,6 +14,7 @@ from the repository root.
 - `launch_pergame.py` - per-game DreamerV3 launcher (warm-started or from-scratch, `--script train_eval`).
 - `launch_phase4_proper.sh`, `launch_phase4_fromscratch.sh`, `launch_phase4_expansion_warm.sh`, `launch_phase4_expansion_fromscratch.sh` - the exact wrappers reproducing the paired 6-game x 2-seed sweep.
 - `launch_phase5_sweep_fromscratch.sh` - cold-arm sweep over the 18 public games the study never trained (README follow-on task 3); pass game ids to run a shard on one box. The game list is spec-tested against `PUBLIC_GAMES` in `tests/test_phase5_sweep_script.py`.
+- `launch_phase5_shard0.sh` - pinned first 3-game shard (ar25, bp35, cn04) of that sweep; a no-argument delegator so the shard composition lives in git, spec-tested in `tests/test_phase5_shard0.py`.
 
 ## Metric & results
 - `compute_rhae.py` - post-hoc RHAE from an eval-episode reward-stream JSONL plus the baseline fixture.
