@@ -14,8 +14,11 @@ games:
     python scripts/cache_env_files.py --all          # all 25 public games
 
 NOTE on Arcade priority logic: env var takes precedence over constructor arg
-*unless* constructor arg is non-NORMAL. Since we want NORMAL, we set
-OPERATION_MODE=normal in os.environ BEFORE importing arc_agi.
+*unless* constructor arg is non-NORMAL. Since we want NORMAL, main() sets
+OPERATION_MODE=normal in os.environ before constructing the Arcade. The
+mutation lives inside main(), not at module level: this module is imported
+by tests (for DEFAULT_GAMES), and an import-time os.environ write would
+flip every Arcade in the pytest process to NORMAL mode.
 """
 from __future__ import annotations
 
@@ -23,13 +26,7 @@ import argparse
 import os
 import sys
 
-os.environ["OPERATION_MODE"] = "normal"
-
-# Import only after env override - arc_agi.base.load_dotenv runs at import time
-# but with override=False, so our os.environ takes precedence over .env.
-import arc_agi  # noqa: E402
-
-from arc3_wm.registration import PUBLIC_GAMES  # noqa: E402
+from arc3_wm.registration import PUBLIC_GAMES
 
 # Default set: the pilot trio (vc33, tu93, cd82) plus the Phase-4 expansion
 # trio (sb26, tn36, ls20, lf52), so OFFLINE-mode make() succeeds for every
@@ -80,6 +77,11 @@ def main(argv: list[str] | None = None) -> int:
     if not os.environ.get("ARC_API_KEY"):
         print("ARC_API_KEY missing (needed for NORMAL-mode download).", file=sys.stderr)
         return 2
+
+    # Arcade reads OPERATION_MODE from os.environ at construction; a direct
+    # assignment here beats the .env value regardless of import order.
+    os.environ["OPERATION_MODE"] = "normal"
+    import arc_agi
 
     arc = arc_agi.Arcade()
     print(f"operation_mode = {arc.operation_mode}")
