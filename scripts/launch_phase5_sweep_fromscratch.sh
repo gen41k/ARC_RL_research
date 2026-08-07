@@ -61,6 +61,12 @@ LOGROOT="${LOGROOT:-/workspace/logdir}"
 # SKIP_B2=1: no b2 CLI required and no uploads; artifacts stay in LOGROOT.
 # For clusters without B2 credentials - rsync the logdir off afterwards.
 SKIP_B2="${SKIP_B2:-0}"
+# EXTRA_FLAGS: appended verbatim to every launch_pergame.py call. Escape
+# hatch for host-specific config overrides, e.g. Blackwell GPUs with the
+# pinned jax 0.4.33 cannot compile bf16 (LLVM "Unsupported conversion
+# from bf16 to f16"): EXTRA_FLAGS="--jax.compute_dtype float32". Record
+# any use in the run notes - it is a config deviation from the A100 arm.
+EXTRA_FLAGS="${EXTRA_FLAGS:-}"
 
 export WANDB_PROJECT="arc3-wm-sprint"
 export WANDB_ENTITY="hasofocus-university-of-the-west-of-england"
@@ -110,6 +116,7 @@ run_one() {
     --run.steps "${STEPS}" \
     --run.log_every 30 \
     --run.save_every 600 \
+    ${EXTRA_FLAGS} \
     2>&1 | tee "${stdout_log}"
   exit_code="${PIPESTATUS[0]}"
   set -e
