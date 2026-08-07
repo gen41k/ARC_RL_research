@@ -55,6 +55,12 @@ fi
 SEEDS=(0 1)
 STEPS=500000
 WALLCLOCK_CEILING_SEC="${WALLCLOCK_CEILING_SEC:-$((48 * 3600))}"   # per-shard; override per box
+# LOGROOT: run/log directory root. /workspace/logdir on Vast; override on
+# HPC (e.g. LOGROOT=$RDS/arc3-wm-logdir on CSD3, no /workspace there).
+LOGROOT="${LOGROOT:-/workspace/logdir}"
+# SKIP_B2=1: no b2 CLI required and no uploads; artifacts stay in LOGROOT.
+# For clusters without B2 credentials - rsync the logdir off afterwards.
+SKIP_B2="${SKIP_B2:-0}"
 
 export WANDB_PROJECT="arc3-wm-sprint"
 export WANDB_ENTITY="hasofocus-university-of-the-west-of-england"
@@ -66,7 +72,7 @@ SUMMARIES=()
 run_one() {
   local game="$1" seed="$2"
   local run_name="p5-fromscratch-${game}-s${seed}-${SHA7}"
-  local logdir="/workspace/logdir/${run_name}"
+  local logdir="${LOGROOT}/${run_name}"
   local b2_prefix="phase5-fromscratch/${run_name}"
   local stdout_log="${logdir}.log"
 
@@ -140,10 +146,14 @@ run_one() {
   fi
   tar czf "${logdir}/ckpt-final.tar.gz" -C "${logdir}/ckpt" "${ckpt_dir}" latest
 
-  b2 file upload "${BUCKET}" "${logdir}/ckpt-final.tar.gz"      "${b2_prefix}/ckpt-final.tar.gz"
-  b2 file upload "${BUCKET}" "${stdout_log}"                    "${b2_prefix}/launch.log"
-  b2 file upload "${BUCKET}" "${logdir}/metrics.jsonl"          "${b2_prefix}/metrics.jsonl"
-  b2 file upload "${BUCKET}" "${logdir}/eval_episodes.jsonl"    "${b2_prefix}/eval_episodes.jsonl"
+  if [[ "${SKIP_B2}" != "1" ]]; then
+    b2 file upload "${BUCKET}" "${logdir}/ckpt-final.tar.gz"      "${b2_prefix}/ckpt-final.tar.gz"
+    b2 file upload "${BUCKET}" "${stdout_log}"                    "${b2_prefix}/launch.log"
+    b2 file upload "${BUCKET}" "${logdir}/metrics.jsonl"          "${b2_prefix}/metrics.jsonl"
+    b2 file upload "${BUCKET}" "${logdir}/eval_episodes.jsonl"    "${b2_prefix}/eval_episodes.jsonl"
+  else
+    echo "SKIP_B2=1: artifacts kept locally under ${logdir}"
+  fi
 
   local rhae_line
   rhae_line=$(python scripts/compute_rhae.py \
@@ -160,9 +170,12 @@ run_one() {
   SUMMARIES+=("${summary}")
 }
 
-for tool in python b2 tar git; do
+PREFLIGHT_TOOLS=(python tar git)
+[[ "${SKIP_B2}" != "1" ]] && PREFLIGHT_TOOLS+=(b2)
+for tool in "${PREFLIGHT_TOOLS[@]}"; do
   command -v "${tool}" >/dev/null 2>&1 || { echo "FATAL: ${tool} not on PATH"; exit 1; }
 done
+mkdir -p "${LOGROOT}"
 [[ -f "${BASELINES}" ]] || { echo "FATAL: ${BASELINES} missing"; exit 1; }
 [[ -f scripts/launch_pergame.py ]] || { echo "FATAL: scripts/launch_pergame.py missing - wrong cwd?"; exit 1; }
 
